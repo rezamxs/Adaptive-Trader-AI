@@ -1,11 +1,13 @@
 """Dataset Pipeline Orchestrator with Temporal Purged/Embargoed Splits."""
 import hashlib
+import os
+import uuid
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, Optional, Any
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
@@ -139,7 +141,17 @@ class DatasetPipeline:
         version_tag = f"{version_prefix}_{symbol.lower()}_{timeframe.lower()}_{version_hash}"
         save_path = settings.DATA_PROCESSED_DIR / f"{version_tag}.csv"
         save_path.parent.mkdir(parents=True, exist_ok=True)
-        clean_df.to_csv(save_path)
+        tmp_save_path = save_path.parent / f".{save_path.name}.{uuid.uuid4().hex[:8]}.tmp"
+        try:
+            clean_df.to_csv(tmp_save_path)
+            os.replace(tmp_save_path, save_path)
+        except Exception:
+            if tmp_save_path.exists():
+                try:
+                    tmp_save_path.unlink()
+                except OSError:
+                    pass
+            raise
 
         # 7. Calculate Statistics
         target_counts = clean_df["target"].value_counts().to_dict()
@@ -188,8 +200,12 @@ class DatasetPipeline:
                     file_path=str(save_path),
                 )
                 self.db.add(record)
-                self.db.commit()
-                logger.info(f"Recorded dataset version {version_tag} in database.")
+                try:
+                    self.db.commit()
+                    logger.info(f"Recorded dataset version {version_tag} in database.")
+                except IntegrityError:
+                    self.db.rollback()
+                    logger.info(f"Concurrent dataset version {version_tag} already recorded; reusing existing row.")
             else:
                 # Deterministic rebuilds are idempotent; do not violate the unique key.
                 logger.info(f"Reusing existing dataset version {version_tag}.")

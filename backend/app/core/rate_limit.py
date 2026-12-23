@@ -14,7 +14,7 @@ import hashlib
 import threading
 import time
 from collections import defaultdict, deque
-from typing import Deque, Dict, Optional, Tuple
+from typing import Deque, Dict, Optional
 
 from fastapi import Header, HTTPException, Request
 

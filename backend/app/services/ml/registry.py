@@ -3,8 +3,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 import hashlib
 import math
+import os
+import shutil
 import uuid
 import joblib
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.core.logging import logger, log_security_event
@@ -19,10 +22,8 @@ from backend.app.core.metrics_integrity import (
 from backend.app.models.ml_model import MLModelRecord
 from backend.app.models.ml_walk_forward_run import MLWalkForwardRun
 from backend.app.models.backtest import BacktestRun
-from backend.app.models.audit_log import AuditLog
 from backend.app.services.ml.walk_forward import (
     MLWF_EVIDENCE_TYPE,
-    MLWF_THRESHOLD,
     verify_ml_walk_forward_payload,
 )
 
@@ -81,6 +82,50 @@ class ModelRegistry:
 
     def __init__(self, db: Session):
         self.db = db
+
+    def _commit_with_atomic_artifact_update(
+        self,
+        record: MLModelRecord,
+        artifact_path: Path,
+        updated_payload: Optional[Dict[str, Any]],
+    ) -> None:
+        """Atomically swaps the joblib artifact on disk and commits the DB row.
+
+        If db.commit() fails, the database is rolled back AND the previous
+        artifact bytes are atomically restored so disk bytes and DB digests
+        never diverge.
+        """
+        if updated_payload is None:
+            self.db.commit()
+            return
+        tmp_path = artifact_path.parent / f".{artifact_path.name}.{uuid.uuid4().hex[:8]}.tmp"
+        backup_path = artifact_path.parent / f".{artifact_path.name}.{uuid.uuid4().hex[:8]}.bak"
+        swapped = False
+        try:
+            joblib.dump(updated_payload, tmp_path)
+            record.artifact_sha256 = self._sha256_file(tmp_path)
+            shutil.copy2(artifact_path, backup_path)
+            os.replace(tmp_path, artifact_path)
+            swapped = True
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            if swapped and backup_path.exists():
+                try:
+                    os.replace(backup_path, artifact_path)
+                except OSError as restore_err:
+                    logger.error(
+                        "Failed to restore artifact %s after DB rollback: %s",
+                        artifact_path, restore_err,
+                    )
+            raise
+        finally:
+            for leftover in (tmp_path, backup_path):
+                if leftover.exists():
+                    try:
+                        leftover.unlink()
+                    except OSError:
+                        pass
 
     @staticmethod
     def _metric_value(metrics: Any, key: str) -> Optional[float]:
@@ -552,10 +597,11 @@ class ModelRegistry:
                 f"Cannot attach walk-forward metrics for model {model_id}: "
                 "artifact path is outside the configured artifact directory."
             ) from exc
+        updated_payload: Optional[Dict[str, Any]] = None
         if artifact_path.is_file():
             # Minor-17: byte integrity BEFORE the unpickle; the re-dump
             # changes the bytes, so the attested digest is refreshed in the
-            # SAME commit.
+            # SAME atomic swap + DB commit.
             if not self._artifact_bytes_match(record, artifact_path):
                 raise ModelGovernanceError(
                     f"Cannot attach walk-forward metrics for model {model_id}: "
@@ -568,10 +614,9 @@ class ModelRegistry:
                 payload["validation_metrics"] = record.validation_metrics
                 payload["test_metrics"] = record.test_metrics
                 payload["metrics_digest"] = record.metrics_digest
-                joblib.dump(payload, artifact_path)
-                record.artifact_sha256 = self._sha256_file(artifact_path)
+                updated_payload = payload
 
-        self.db.commit()
+        self._commit_with_atomic_artifact_update(record, artifact_path, updated_payload)
         self.db.refresh(record)
         logger.info(f"Attached walk-forward metrics and re-attested digest for {model_id}.")
         return record
@@ -767,10 +812,11 @@ class ModelRegistry:
                 f"Cannot attach ML walk-forward metrics for model {model_id}: "
                 "artifact path is outside the configured artifact directory."
             ) from exc
+        updated_artifact_payload: Optional[Dict[str, Any]] = None
         if artifact_path.is_file():
             # Minor-17: byte integrity BEFORE the unpickle (joblib.load runs
             # pickle code); the re-dump changes the bytes, so the attested
-            # digest is refreshed in the SAME commit.
+            # digest is refreshed in the SAME atomic swap + DB commit.
             if not self._artifact_bytes_match(record, artifact_path):
                 raise ModelGovernanceError(
                     f"Cannot attach ML walk-forward metrics for model {model_id}: "
@@ -780,10 +826,9 @@ class ModelRegistry:
             artifact_payload = joblib.load(artifact_path)
             if isinstance(artifact_payload, dict):
                 artifact_payload["ml_walk_forward_metrics"] = payload
-                joblib.dump(artifact_payload, artifact_path)
-                record.artifact_sha256 = self._sha256_file(artifact_path)
+                updated_artifact_payload = artifact_payload
 
-        self.db.commit()
+        self._commit_with_atomic_artifact_update(record, artifact_path, updated_artifact_payload)
         self.db.refresh(record)
         log_security_event(
             "ML_WALK_FORWARD_EVIDENCE_ATTACHED",
@@ -1124,6 +1169,12 @@ class ModelRegistry:
         candidate.promotion_notes = notes or "Promoted after validation, independent-test, and walk-forward gates passed."
         try:
             self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ModelGovernanceError(
+                f"Cannot promote model {candidate_id}: concurrent promotion conflict "
+                "(another model is already active)."
+            ) from exc
         except Exception:
             self.db.rollback()
             raise

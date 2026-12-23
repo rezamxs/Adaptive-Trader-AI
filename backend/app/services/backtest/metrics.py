@@ -2,7 +2,6 @@
 import math
 from typing import Any, Dict, List, Optional
 import numpy as np
-import pandas as pd
 
 # Minor 2: the stored/returned equity curve is a bounded visualization of the
 # full timeline. Drawdown/profit metrics are computed on the FULL curve BEFORE

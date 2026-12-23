@@ -4,7 +4,7 @@ Handles MT5 terminal connection, symbol specs, candles, and staleness checks.
 import threading
 import math
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 import pandas as pd
 
 try:

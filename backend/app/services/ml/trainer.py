@@ -1,9 +1,9 @@
 """Model Training and Artifact Serialization."""
 import hashlib
+import os
 import uuid
 import joblib
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 import numpy as np
 from sqlalchemy.orm import Session
 
@@ -132,7 +132,17 @@ class ModelTrainer:
                 "evaluated at the fixed 0.5 model default"
             ),
         }
-        joblib.dump(artifact_payload, artifact_path)
+        tmp_artifact_path = artifact_dir / f".{model_id}.{uuid.uuid4().hex[:8]}.tmp"
+        try:
+            joblib.dump(artifact_payload, tmp_artifact_path)
+            os.replace(tmp_artifact_path, artifact_path)
+        except Exception:
+            if tmp_artifact_path.exists():
+                try:
+                    tmp_artifact_path.unlink()
+                except OSError:
+                    pass
+            raise
 
         # Minor-17: attest the artifact FILE BYTES at the only moment the file
         # is written — every later joblib.load verifies against this digest
@@ -160,7 +170,16 @@ class ModelTrainer:
                 live_prob_threshold=live_threshold,
             )
             self.db.add(record)
-            self.db.commit()
+            try:
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                if artifact_path.exists():
+                    try:
+                        artifact_path.unlink()
+                    except OSError:
+                        pass
+                raise
             logger.info(f"Registered new model {model_id} as CANDIDATE in database.")
 
         return {

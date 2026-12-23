@@ -138,8 +138,8 @@ class KnowledgeRetriever:
         if not self._corpus_cached:
             self._build_corpus_index()
 
-    def refresh(self) -> None:
-        """Reload chunks after ingestion so a long-lived manager sees new documents."""
+    def invalidate(self) -> None:
+        """Marks the corpus index stale without rebuilding it until the next search."""
         self._corpus_cached = False
         self._chunks_cache = []
         self._doc_tokens = {}
@@ -155,6 +155,10 @@ class KnowledgeRetriever:
         self._field_words = {}
         self._token_counts = {}
         self._passages = {}
+
+    def refresh(self) -> None:
+        """Reload chunks immediately so a long-lived manager sees new documents."""
+        self.invalidate()
         self._build_corpus_index()
 
     def _build_corpus_index(self):
@@ -336,9 +340,7 @@ class KnowledgeRetriever:
             # eagerly and defeat the cache).
             norm_content = self._norm_content[chunk_id]
             norm_title = self._norm_title[chunk_id]
-            norm_concepts = self._norm_concepts[chunk_id]
             norm_loc = self._norm_loc[chunk_id]
-            norm_src = self._norm_src[chunk_id]
 
             token_counts = self._token_counts.get(chunk_id) or {}
             # Buglist item 21: exact word sets (never substring probes).

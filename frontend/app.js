@@ -70,11 +70,19 @@
     }
 
     function switchTab(tabName) {
-      document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".nav-tab").forEach(t => {
+        t.classList.remove("active");
+        if (typeof t.setAttribute === "function") t.setAttribute("aria-selected", "false");
+      });
       document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
       
-      const btn = Array.from(document.querySelectorAll(".nav-tab")).find(b => b.innerText.includes(getTabTitle(tabName)));
-      if (btn) btn.classList.add("active");
+      const tabs = Array.from(document.querySelectorAll(".nav-tab"));
+      const btn = tabs.find(b => b.dataset && b.dataset.tab === tabName)
+        || tabs.find(b => b.innerText && b.innerText.includes(getTabTitle(tabName)));
+      if (btn) {
+        btn.classList.add("active");
+        if (typeof btn.setAttribute === "function") btn.setAttribute("aria-selected", "true");
+      }
       
       const content = document.getElementById("tab-" + tabName);
       if (content) content.classList.add("active");
@@ -171,9 +179,25 @@
 
         // Account info
         document.getElementById("val-account-type").innerText = data.mt5.account_verified_demo ? "حساب دمو (Demo)" : "نامشخص / غیر دمو";
-        document.getElementById("val-account-login").innerText = `شناسه کاربری: ${data.mt5.login_masked}`;
-        document.getElementById("val-account-balance").innerText = `$${data.mt5.balance.toLocaleString()} ${data.mt5.currency}`;
-        document.getElementById("val-account-equity").innerText = `اکوئیتی: $${data.mt5.equity.toLocaleString()}`;
+        document.getElementById("val-account-login").innerText = `شناسه کاربری: ${data.mt5.login_masked ?? "N/A"}`;
+        const balStr = (typeof data.mt5.balance === "number" && isFinite(data.mt5.balance))
+          ? data.mt5.balance.toLocaleString() : "-";
+        const eqStr = (typeof data.mt5.equity === "number" && isFinite(data.mt5.equity))
+          ? data.mt5.equity.toLocaleString() : "-";
+        document.getElementById("val-account-balance").innerText = `$${balStr} ${data.mt5.currency ?? ""}`.trim();
+        document.getElementById("val-account-equity").innerText = `اکوئیتی: $${eqStr}`;
+
+        // Live Risk Limits from backend config
+        if (data.risk_limits) {
+          const elRisk = document.getElementById("cfg-risk-per-trade");
+          if (elRisk) elRisk.innerText = `${fmtFixed(data.risk_limits.default_risk_per_trade_percent, 1)}%`;
+          const elDaily = document.getElementById("cfg-daily-loss");
+          if (elDaily) elDaily.innerText = `${fmtFixed(data.risk_limits.max_daily_loss_percent, 1)}%`;
+          const elTrades = document.getElementById("cfg-max-trades");
+          if (elTrades && data.risk_limits.max_open_trades != null) elTrades.innerText = String(data.risk_limits.max_open_trades);
+          const elSpread = document.getElementById("cfg-max-spread");
+          if (elSpread && data.risk_limits.max_allowed_spread_points != null) elSpread.innerText = String(data.risk_limits.max_allowed_spread_points);
+        }
 
         // Emergency Stop
         const isStop = data.emergency_stop.is_active;
@@ -343,7 +367,7 @@
       if (btn && btn.disabled) return;  // double-submit guard (M18)
       if (btn) btn.disabled = true;
       try {
-        const res = await fetch(`${API_BASE}/rules/${ruleId}/approve`, {
+        const res = await fetch(`${API_BASE}/rules/${encodeURIComponent(ruleId)}/approve`, {
           method: "POST",
           headers: authHeaders({"Content-Type": "application/json"}),
           body: JSON.stringify({actor: "USER"})
@@ -368,7 +392,7 @@
       if (btn && btn.disabled) return;  // double-submit guard (M18)
       if (btn) btn.disabled = true;
       try {
-        const res = await fetch(`${API_BASE}/rules/${ruleId}/reject`, {
+        const res = await fetch(`${API_BASE}/rules/${encodeURIComponent(ruleId)}/reject`, {
           method: "POST",
           headers: authHeaders({"Content-Type": "application/json"}),
           body: JSON.stringify({reason: reason, actor: "USER"})
@@ -457,7 +481,7 @@
       if (btn && btn.disabled) return;  // double-submit guard (M18)
       if (btn) btn.disabled = true;
       try {
-        const res = await fetch(`${API_BASE}/ml/models/${modelId}/promote`, {
+        const res = await fetch(`${API_BASE}/ml/models/${encodeURIComponent(modelId)}/promote`, {
           method: "POST",
           headers: authHeaders({"Content-Type": "application/json"}),
           body: JSON.stringify({notes: "Manual promotion via dashboard"})
@@ -534,10 +558,12 @@
       if (btn && btn.disabled) return;  // double-submit guard (M18)
       if (btn) btn.disabled = true;
       try {
+        const symEl = document.getElementById("sig-symbol");
+        const sym = (symEl && symEl.value) ? symEl.value : "XAUUSD";
         const res = await fetch(`${API_BASE}/signals/generate`, {
           method: "POST",
           headers: authHeaders({"Content-Type": "application/json"}),
-          body: JSON.stringify({symbol: "EURUSD"})
+          body: JSON.stringify({symbol: sym})
         });
         await ensureOk(res);
         const data = await res.json();

@@ -6,7 +6,6 @@ import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
-from backend.app.core.config import settings
 from backend.app.core.logging import logger
 from backend.app.models.backtest import BacktestRun
 from backend.app.services.backtest.metrics import BacktestMetrics

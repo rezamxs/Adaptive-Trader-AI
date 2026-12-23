@@ -1,6 +1,5 @@
 """Machine Learning and Model Training Endpoints."""
 from typing import Literal, Optional
-import math
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -10,12 +9,8 @@ from backend.app.core.auth import require_api_token
 from backend.app.core.rate_limit import heavy_rate_limiter
 from backend.app.core.errors import ModelGovernanceError
 from backend.app.core.logging import logger
-from backend.app.services.market_data.mt5_provider import MT5MarketDataProvider
 from backend.app.services.market_data.base import TimeFrame
-from backend.app.services.dataset.pipeline import DatasetPipeline
-from backend.app.services.ml.trainer import ModelTrainer
 from backend.app.services.ml.registry import ModelRegistry
-from backend.app.models.ml_model import MLModelRecord
 
 router = APIRouter()
 

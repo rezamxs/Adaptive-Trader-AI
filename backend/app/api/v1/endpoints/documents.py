@@ -2,6 +2,7 @@
 import asyncio
 import os
 import tempfile
+from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, HTTPException
 from sqlalchemy.orm import Session, defer
@@ -10,12 +11,13 @@ from backend.app.core.logging import logger
 from backend.app.db.session import get_db
 from backend.app.core.auth import require_api_token
 from backend.app.models.document import Document
-from backend.app.schemas.document_schema import DocumentListResponse, DocumentResponse
+from backend.app.schemas.document_schema import DocumentListResponse
 from backend.app.services.knowledge.manager import KnowledgeManager
 
 router = APIRouter()
 
 _MAX_UPLOAD_BYTES = 250 * 1024 * 1024
+_ALLOWED_UPLOAD_EXTENSIONS = frozenset({".pdf", ".docx", ".zip", ".xlsx", ".txt", ".csv", ".md", ".markdown"})
 
 
 @router.get("/", response_model=List[DocumentListResponse])
@@ -85,6 +87,10 @@ async def upload_document(
     bytes object. (The extracted text itself is persisted as Document.raw_text,
     so full-text memory for text formats is by design.)
     """
+    raw_filename = (file.filename or "").strip()
+    if not raw_filename:
+        raise HTTPException(status_code=400, detail="Uploaded file must have a non-empty filename.")
+
     if file.size is not None and file.size > _MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File exceeds maximum allowed size of 250MB.")
 
@@ -93,17 +99,22 @@ async def upload_document(
         if size == 0:
             raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
-        km = KnowledgeManager(db)
+        ext = Path(raw_filename.replace("\\", "/")).suffix.lower()
+        if ext not in _ALLOWED_UPLOAD_EXTENSIONS:
+            allowed_str = ", ".join(sorted(_ALLOWED_UPLOAD_EXTENSIONS))
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file extension '{ext or '(none)'}'. Allowed extensions: {allowed_str}.",
+            )
+
+        km = KnowledgeManager(db, auto_refresh_retriever=False)
         try:
-            # M11: parsing (pymupdf/openpyxl), chunk-wise hashing, the raw
-            # storage copy, and the retriever index refresh are pure CPU/IO —
-            # run them in a worker thread so a large upload cannot stall the
-            # event loop for every other request. The engine is configured
-            # with check_same_thread=False and the session is touched only
-            # inside this call.
+            # M11: parsing (pymupdf/openpyxl), chunk-wise hashing, and the raw
+            # storage copy are pure CPU/IO — run them in a worker thread so a
+            # large upload cannot stall the event loop for every other request.
             doc, rules = await asyncio.to_thread(
                 km.ingest_document_path,
-                file_name=file.filename,
+                file_name=raw_filename,
                 file_path=file_path,
                 source_description=description,
             )

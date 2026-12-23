@@ -5,7 +5,7 @@ NO LIVE TRADING LOGIC EXISTS IN THIS MODULE OR APPLICATION.
 import uuid
 import math
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional, Tuple
+from typing import Optional, Tuple
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
@@ -16,21 +16,13 @@ except ImportError:
     MT5_AVAILABLE = False
     mt5 = None
 
-from backend.app.core.config import settings, ExecutionMode
+from backend.app.core.config import settings
 from backend.app.core.logging import logger, log_security_event
 from backend.app.core.security import (
     assert_safe_to_execute_demo_order,
-    verify_account_is_demo,
-    MT5_ACCOUNT_TRADE_MODE_DEMO,
-)
-from backend.app.core.errors import (
-    SecurityViolationError,
-    AccountAuthenticationError,
-    EmergencyStopActiveError,
 )
 from backend.app.models.signal import TradeSignal
 from backend.app.models.order import DemoOrder
-from backend.app.models.audit_log import AuditLog
 from backend.app.db.base import utc_now_naive
 from backend.app.services.market_data.base import IMarketDataProvider
 from backend.app.services.risk.circuit_breaker import EmergencyStopManager
@@ -118,8 +110,11 @@ class DemoTradingExecutor:
                 self.db.rollback()
                 try:
                     self.db.refresh(order)
-                except Exception:
-                    pass
+                except Exception as refresh_err:
+                    logger.debug(
+                        "Failed to refresh order %s after rollback: %s",
+                        order.order_id, refresh_err,
+                    )
                 continue
             if order.status == "FILLED":
                 reconciled += 1
@@ -342,6 +337,14 @@ class DemoTradingExecutor:
         order_rec.error_message = err_msg
         self.db.commit()
         self._reconcile_unknown_order(order_rec)
+        if order_rec.status == "FILLED":
+            # Dispatch itself failed with a transport error (so success remains
+            # False per H6), but broker history immediately confirmed the fill;
+            # report the verified status truthfully instead of claiming UNKNOWN.
+            return False, order_rec, (
+                f"Order dispatch encountered a transport error ({err_msg}), but broker "
+                f"history reconciliation confirmed FILLED (Ticket: {order_rec.mt5_ticket})."
+            )
         log_security_event(
             "DEMO_ORDER_OUTCOME_UNKNOWN",
             {

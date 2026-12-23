@@ -26,7 +26,7 @@ class RejectRuleRequest(BaseModel):
 
 
 class ApproveRuleRequest(BaseModel):
-    actor: str = "USER"
+    actor: str = Field(default="USER", min_length=1, max_length=100)
 
 
 @router.get("/", response_model=List[TradingRuleResponse])

@@ -59,8 +59,8 @@ class RuleDirectionUpdate(BaseModel):
     vote (fail-closed)."""
 
     direction: Optional[RuleDirection] = None
-    notes: Optional[str] = None
-    actor: str = "USER"
+    notes: Optional[str] = Field(default=None, max_length=2000)
+    actor: str = Field(default="USER", min_length=1, max_length=100)
 
 
 class BatchReviewItem(BaseModel):

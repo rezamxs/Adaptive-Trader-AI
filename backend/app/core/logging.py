@@ -1,10 +1,25 @@
 """Structured Logging and Security Audit Trail for Adaptive Trader AI.
 """
+import json
 import logging
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, Optional
+
+
+class _JsonLogFormatter(logging.Formatter):
+    """Produces strictly valid single-line JSON log records."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "timestamp": self.formatTime(record, self.datefmt),
+            "level": record.levelname,
+            "module": record.module,
+            "message": record.getMessage(),
+        }
+        return json.dumps(payload, ensure_ascii=False)
+
 
 # Minor 16: the file log must be size-bounded — an unbounded FileHandler grows
 # forever on a always-on worker. Defaults here; core.config may override via
@@ -35,15 +50,10 @@ def setup_logging(
 ) -> logging.Logger:
     """Configures application-wide structured logging with a rotated file sink.
 
-    Buglist item 40: the module-level ``# Buglist item 40: importing this module used to create logs/app.log.
-# Import now wires the console sink only; main.py's lifespan calls
-# setup_logging() to attach the rotated file sink at real startup.
-logger = _console_only_logger()`` used to run
-    AT IMPORT TIME — merely importing the logging module created
-    <log_dir>/ and opened logs/app.log. The import path now installs the
-    console sink ONLY (no filesystem side effect); the file sink is attached
-    by an explicit setup_logging() call from the application entry point
-    (main.py lifespan), and the handler itself opens the file lazily
+    At import time the module installs the console sink ONLY (no filesystem
+    side effect). Calling setup_logging() at real startup (main.py lifespan)
+    updates the log level and attaches the size-rotated JSON file sink even
+    when the console handler is already present, opening the file lazily
     (delay=True) on the first record."""
     Path(log_dir).mkdir(parents=True, exist_ok=True)
 
@@ -56,33 +66,34 @@ logger = _console_only_logger()`` used to run
     logger = logging.getLogger(logger_name)
     logger.setLevel(numeric_level)
 
-    if not logger.handlers:
-        # Console Formatter
+    for existing_handler in logger.handlers:
+        existing_handler.setLevel(numeric_level)
+
+    has_console = any(type(h) is logging.StreamHandler for h in logger.handlers)
+    if not has_console:
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(numeric_level)
         console_format = logging.Formatter(
             "[%(asctime)s] [%(levelname)s] [%(name)s:%(module)s] %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S"
+            datefmt="%Y-%m-%d %H:%M:%S",
         )
         console_handler.setFormatter(console_format)
         logger.addHandler(console_handler)
 
+    has_file = any(isinstance(h, RotatingFileHandler) for h in logger.handlers)
+    if not has_file:
         # File Formatter (size-rotated: app.log + app.log.1..N)
         file_handler = RotatingFileHandler(
             f"{log_dir}/app.log",
             encoding="utf-8",
             maxBytes=max_bytes,
             backupCount=backup_count,
-            # Open on FIRST emit, not at configuration time: a configured-but
+            # Open on FIRST emit, not at configuration time: a configured-but-
             # -unused handler (tests, import-only paths) creates no file.
             delay=True,
         )
         file_handler.setLevel(numeric_level)
-        file_format = logging.Formatter(
-            '{"timestamp":"%(asctime)s", "level":"%(levelname)s", "module":"%(module)s", "message":"%(message)s"}',
-            datefmt="%Y-%m-%dT%H:%M:%S"
-        )
-        file_handler.setFormatter(file_format)
+        file_handler.setFormatter(_JsonLogFormatter(datefmt="%Y-%m-%dT%H:%M:%S"))
         logger.addHandler(file_handler)
 
     return logger

@@ -42,8 +42,13 @@ def train_candidate_from_market(
     and TrainingInternalError for unexpected internal ones — never promotes.
     """
     provider = acquire_shared_provider()
-    if not provider.connect():
-        release_shared_provider(provider)
+    connected = False
+    try:
+        connected = provider.connect()
+    finally:
+        if not connected:
+            release_shared_provider(provider)
+    if not connected:
         raise TrainingDataError(
             "MT5 is unavailable; model training with synthetic fallback data is disabled."
         )
@@ -55,19 +60,19 @@ def train_candidate_from_market(
 
     if symbol_info is None:
         raise TrainingDataError(f"MT5 did not return broker specifications for {symbol}.")
-    # symbol_info.spread may be None/invalid on broker failures — convert once,
-    # guarded, instead of leaking a raw TypeError as a 500 from either use site.
+    # symbol_info.spread / point may be None/invalid on broker failures — convert
+    # inside one guarded block so neither leaks an unhandled TypeError as a 500.
     try:
         broker_spread = int(symbol_info.spread)
+        point_value = float(symbol_info.point)
     except (TypeError, ValueError, OverflowError):
         raise TrainingDataError(f"MT5 returned invalid point/spread data for {symbol}.")
     if (
-        not math.isfinite(float(symbol_info.point))
-        or float(symbol_info.point) <= 0
+        not math.isfinite(point_value)
+        or point_value <= 0
         or broker_spread < 0
     ):
         raise TrainingDataError(f"MT5 returned invalid point/spread data for {symbol}.")
-    point_value = float(symbol_info.point)
     if len(df_raw) < 100:
         raise TrainingDataError("Insufficient bars to build training dataset.")
 

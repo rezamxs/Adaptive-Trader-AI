@@ -20,10 +20,7 @@ name: Core Regression Tests
 on:
   pull_request:
   push:
-    # 2026-11 review: fix/core-correctness-audit, reveo and automation/news-pause
-    # are fully merged into main (0 commits ahead) and were dropped here.
-    # fix/buglist-1-20 still has unmerged commits, so it stays for now.
-    branches: [main, fix/buglist-1-20]
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -47,10 +44,12 @@ jobs:
           python -m pip install -r requirements-lock.txt
           python -m pip install -e . --no-deps
       - name: Lint gate (runtime-critical Ruff codes)
-        # Keeps undefined names (F821), destructive redefinitions (F811) and
-        # syntax/runtime errors (E9) out of the tree; everything else stays
-        # advisory. ruff ships inside requirements-lock.txt.
-        run: python -m ruff check --select F821,F811,E9 backend/app backend/tests migrations
+        # Keeps undefined names (F821), destructive redefinitions (F811),
+        # syntax errors (E9), unused imports/vars (F401, F841), and silent
+        # try/except/pass (S110) out of application code.
+        run: |
+          python -m ruff check --select F821,F811,E9 backend/app backend/tests migrations
+          python -m ruff check --select F401,F841,S110 backend/app
       - name: Compile and import application modules
         run: |
           python -m compileall -q backend migrations

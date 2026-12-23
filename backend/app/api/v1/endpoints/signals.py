@@ -1,10 +1,8 @@
 """Signal Generation and Demo Execution Endpoints."""
-from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend.app.core.config import settings
 from backend.app.core.auth import require_api_token
 from backend.app.db.session import get_db
 from backend.app.models.signal import TradeSignal

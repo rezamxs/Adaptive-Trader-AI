@@ -4,7 +4,7 @@ Implements dual verification for Demo accounts and blocks any unauthorized actio
 import re
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
-from backend.app.core.config import ExecutionMode, settings
+from backend.app.core.config import ExecutionMode
 from backend.app.core.errors import (
     AccountAuthenticationError,
     EmergencyStopActiveError,

@@ -3,7 +3,7 @@ Computes Point of Control (POC), Value Area High (VAH), and Value Area Low (VAL)
 Accurately distributes candle volume across the price span [Low, High],
 avoiding the discrete Close-only bias of legacy libraries.
 """
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict
 import numpy as np
 import pandas as pd
 

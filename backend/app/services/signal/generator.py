@@ -1,12 +1,10 @@
 """Signal Generator synthesizing approved trading rules and active ML model inference."""
-from datetime import datetime
 import re
 from typing import Any, Dict, List, Optional, Tuple
 import pandas as pd
 import numpy as np
 
 from backend.app.models.rule import TradingRule
-from backend.app.services.dataset.features import FeatureEngineer
 
 
 class SignalGenerator:

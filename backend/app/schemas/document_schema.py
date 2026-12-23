@@ -1,7 +1,7 @@
 """Pydantic schemas for Document Management."""
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 
 class DocumentBase(BaseModel):

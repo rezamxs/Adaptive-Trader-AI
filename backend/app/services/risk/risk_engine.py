@@ -3,11 +3,11 @@ Validates all signal and trade proposals against strict safety thresholds.
 """
 from datetime import datetime, timezone
 import math
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Callable, Optional, Tuple
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
-from backend.app.core.logging import logger, log_security_event
+from backend.app.core.logging import logger
 from backend.app.services.market_data.base import Quote, SymbolInfo, AccountDetails
 from backend.app.services.risk.circuit_breaker import EmergencyStopManager
 from backend.app.services.risk.position_sizer import PositionSizer
@@ -233,6 +233,11 @@ class RiskEngine:
         # 11. SESSION HOURS & WEEKEND FILTERS (Strategy Rule - Page 14 & 15)
         if enforce_session_filter:
             eval_time = current_time_utc or datetime.now(timezone.utc)
+            if eval_time.tzinfo is not None and eval_time.utcoffset() is not None:
+                eval_time = eval_time.astimezone(timezone.utc)
+            # Weekend closure protection: Saturday/Sunday entries are prohibited
+            if eval_time.weekday() in (5, 6):
+                return False, 0.0, "REJECTED_WEEKEND_MARKET_CLOSED: New entries are prohibited during weekend closure."
             # Weekend gap protection: Friday closing / afternoon entries blocked
             if eval_time.weekday() == 4 and eval_time.hour >= 9:
                 return False, 0.0, "REJECTED_FRIDAY_WEEKEND_RISK: New entries prohibited on Friday closing hours to avoid weekend gap exposure."

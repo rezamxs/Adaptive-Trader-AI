@@ -286,10 +286,12 @@ def run_walk_forward_backtest(
             "note": "aggregate of per-fold engine runs; per-fold runs are persisted separately",
         },
         limitations=[
-            "Position sizing uses each fold's own initial balance, so the "
-            "continuous drawdown is stitched from per-fold absolute equity "
-            "extremes (an upper-bound estimate for the sizing path, never an "
-            "underestimate).",
+            (
+                "Position sizing uses each fold's own initial balance, so the "
+                "continuous drawdown is stitched from per-fold absolute equity "
+                "extremes (an upper-bound estimate for the sizing path, never an "
+                "underestimate)."
+            ),
             "Rule-based strategy evaluation; no per-fold ML model retraining.",
         ],
         equity_curve=[],
