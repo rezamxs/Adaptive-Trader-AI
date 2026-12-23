@@ -1,5 +1,4 @@
 """Model for tracking Market Monitoring Worker execution cycles and preventing duplicate closed bar processing."""
-from datetime import datetime
 from sqlalchemy import Column, Integer, String, Float, DateTime, Text, Index
 from backend.app.db.base import Base, utc_now_naive
 

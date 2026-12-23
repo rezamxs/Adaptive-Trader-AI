@@ -15,7 +15,7 @@ from backend.app.models.document import Document
 from backend.app.models.knowledge_chunk import KnowledgeChunk
 from backend.app.models.rule import TradingRule
 from backend.app.models.audit_log import AuditLog
-from backend.app.schemas.rule_schema import ApprovalStatus, RuleApprovalUpdate, TradingRuleCreate
+from backend.app.schemas.rule_schema import ApprovalStatus
 from backend.app.services.knowledge.parsers import DocumentParser
 from backend.app.services.knowledge.extractor import RuleExtractor
 from backend.app.services.knowledge.retriever import KnowledgeRetriever
@@ -50,8 +50,9 @@ class KnowledgeManager:
 
     _CHUNK = 1024 * 1024
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, *, auto_refresh_retriever: bool = True):
         self.db = db
+        self.auto_refresh_retriever = auto_refresh_retriever
         self.retriever = KnowledgeRetriever(db)
 
     @classmethod
@@ -110,7 +111,11 @@ class KnowledgeManager:
             raise ValueError("File exceeds maximum allowed size of 250MB.")
 
         # Keep uploads inside the raw-data directory; never trust path components from a filename.
+        if file_name is None or not str(file_name).strip():
+            raise ValueError("Document filename must be non-empty.")
         safe_file_name = Path(str(file_name).replace("\\", "/")).name
+        if not safe_file_name or safe_file_name in {".", ".."}:
+            raise ValueError("Document filename must be a valid basename.")
         ext = Path(safe_file_name).suffix.lower()
 
         # Compute cryptographic content hash (chunk-wise for path sources)
@@ -157,8 +162,8 @@ class KnowledgeManager:
                         raw_bytes = legacy_doc.raw_text.encode("utf-8")
                         if hashlib.sha256(raw_bytes).hexdigest() == content_sha256:
                             is_identical = True
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("Legacy raw_text hash verification failed: %s", exc)
 
                 if is_identical:
                     # Content equality strictly proven: safe to backfill hash.
@@ -410,7 +415,13 @@ class KnowledgeManager:
                         created_chunks.append(chunk)
 
                     self.db.commit()
-                    self.retriever.refresh()
+                    # Request-scoped uploads/inbox scans set
+                    # auto_refresh_retriever=False to avoid rebuilding the
+                    # entire BM25 corpus for a discarded manager.
+                    if self.auto_refresh_retriever:
+                        self.retriever.refresh()
+                    else:
+                        self.retriever.invalidate()
 
                     rule_creates = RuleExtractor.extract_from_pages(document_id, page_chunks)
                     for rc in rule_creates:

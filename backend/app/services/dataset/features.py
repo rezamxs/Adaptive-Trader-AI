@@ -49,10 +49,16 @@ class FeatureEngineer:
         loss = -delta.clip(upper=0)
 
         avg_gain = gain.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
-        avg_loss = loss.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean().replace(0, 1e-6)
+        avg_loss = loss.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
 
-        rs = avg_gain / avg_loss
-        df[f"rsi_{period}"] = 100.0 - (100.0 / (1.0 + rs))
+        rs = avg_gain / avg_loss.replace(0, np.nan)
+        rsi = 100.0 - (100.0 / (1.0 + rs))
+        # Flat market (zero gain and zero loss) is neutral (50.0), not oversold (0.0).
+        # Pure upward movement (positive gain and zero loss) is 100.0.
+        both_zero = (avg_gain == 0) & (avg_loss == 0)
+        only_loss_zero = (avg_loss == 0) & (avg_gain > 0)
+        rsi = rsi.where(~only_loss_zero, 100.0).where(~both_zero, 50.0)
+        df[f"rsi_{period}"] = rsi
         return df
 
     @staticmethod

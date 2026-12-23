@@ -1,7 +1,6 @@
 """Conservative Barrier Labeling for ML Strategy Training.
 Evaluates realistic TP/SL barrier touches and handles same-bar collisions conservatively.
 """
-from typing import Optional, Tuple
 import numpy as np
 import pandas as pd
 

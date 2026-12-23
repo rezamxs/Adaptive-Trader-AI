@@ -1,10 +1,9 @@
 """Interpretable Machine Learning Models and Strategy Baselines."""
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.tree import DecisionTreeClassifier
 from sklearn.dummy import DummyClassifier
 
 

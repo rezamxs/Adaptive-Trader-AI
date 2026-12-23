@@ -15,6 +15,10 @@ from backend.app.core.logging import logger
 # DECOMPRESSED bytes of every member before they reach decode/fromstring.
 # Real strategy/text members are orders of magnitude below this.
 _MAX_MEMBER_BYTES = 64 * 1024 * 1024
+# Cumulative decompression cap across ALL members of a single ZIP/XLSX archive
+# so many medium-sized members cannot bypass the per-member guard.
+_MAX_TOTAL_DECOMPRESSED_BYTES = 256 * 1024 * 1024
+_MAX_ARCHIVE_MEMBERS = 2000
 
 # Buglist item 22: ZIP member names land in KnowledgeChunk.location_reference
 # (String(128)); the title column is String(255). Bounded here so the stored
@@ -61,77 +65,78 @@ class DocumentParser:
             doc = pymupdf.open(filename=str(source), filetype="pdf")
         else:
             doc = pymupdf.open(stream=source.read(), filetype="pdf")
-        pages_count = len(doc)
-        full_text_parts = []
-        page_chunks = []
+        try:
+            pages_count = len(doc)
+            full_text_parts = []
+            page_chunks = []
 
-        if settings.OCR_ENABLED:
-            logger.debug("OCR_ENABLED is active (feature flag enabled, no external OCR executed)")
+            if settings.OCR_ENABLED:
+                logger.debug("OCR_ENABLED is active (feature flag enabled, no external OCR executed)")
 
-        for page_idx in range(pages_count):
-            page_num = page_idx + 1
-            page = doc.load_page(page_idx)
-            text = page.get_text("text").strip()
-            images = page.get_images(full=True)
-            drawings = page.get_drawings()
+            for page_idx in range(pages_count):
+                page_num = page_idx + 1
+                page = doc.load_page(page_idx)
+                text = page.get_text("text").strip()
+                images = page.get_images(full=True)
+                drawings = page.get_drawings()
 
-            image_details = []
-            for img in images:
-                xref = img[0]
-                width = img[2] if len(img) > 2 else None
-                height = img[3] if len(img) > 3 else None
-                image_details.append({
-                    "xref": xref,
-                    "width": width,
-                    "height": height,
-                })
+                image_details = []
+                for img in images:
+                    xref = img[0]
+                    width = img[2] if len(img) > 2 else None
+                    height = img[3] if len(img) > 3 else None
+                    image_details.append({
+                        "xref": xref,
+                        "width": width,
+                        "height": height,
+                    })
 
-            if text:
-                page_type = "TEXT_VECTOR_PAGE"
-                is_semantic = True
-                desc = text
-                full_text_parts.append(f"--- [Page {page_num}] ---\n{text}")
-            elif images:
-                page_type = "IMAGE_ONLY_PAGE"
-                is_semantic = False
-                dims_summary = ", ".join(
-                    f"{img['width']}x{img['height']}"
-                    for img in image_details
-                    if img.get("width") and img.get("height")
-                )
-                dims_str = f" [{dims_summary}]" if dims_summary else ""
-                desc = f"[Page {page_num}: Visual / Image Only - No Extractable Text ({len(images)} images{dims_str})]"
-                full_text_parts.append(f"--- [Page {page_num}] ---\n{desc}")
-            elif drawings:
-                page_type = "VECTOR_ONLY_PAGE"
-                is_semantic = False
-                desc = f"[Page {page_num}: Vector Graphics Only - No Extractable Text ({len(drawings)} vector paths)]"
-                full_text_parts.append(f"--- [Page {page_num}] ---\n{desc}")
-            else:
-                page_type = "BLANK_PAGE"
-                is_semantic = False
-                desc = f"[Page {page_num}: Blank Page / Visual / Image Only - No Extractable Text or Graphics]"
-                full_text_parts.append(f"--- [Page {page_num}] ---\n{desc}")
+                if text:
+                    page_type = "TEXT_VECTOR_PAGE"
+                    is_semantic = True
+                    desc = text
+                    full_text_parts.append(f"--- [Page {page_num}] ---\n{text}")
+                elif images:
+                    page_type = "IMAGE_ONLY_PAGE"
+                    is_semantic = False
+                    dims_summary = ", ".join(
+                        f"{img['width']}x{img['height']}"
+                        for img in image_details
+                        if img.get("width") and img.get("height")
+                    )
+                    dims_str = f" [{dims_summary}]" if dims_summary else ""
+                    desc = f"[Page {page_num}: Visual / Image Only - No Extractable Text ({len(images)} images{dims_str})]"
+                    full_text_parts.append(f"--- [Page {page_num}] ---\n{desc}")
+                elif drawings:
+                    page_type = "VECTOR_ONLY_PAGE"
+                    is_semantic = False
+                    desc = f"[Page {page_num}: Vector Graphics Only - No Extractable Text ({len(drawings)} vector paths)]"
+                    full_text_parts.append(f"--- [Page {page_num}] ---\n{desc}")
+                else:
+                    page_type = "BLANK_PAGE"
+                    is_semantic = False
+                    desc = f"[Page {page_num}: Blank Page / Visual / Image Only - No Extractable Text or Graphics]"
+                    full_text_parts.append(f"--- [Page {page_num}] ---\n{desc}")
 
-            page_chunks.append({
-                "page": page_num,
-                "location_type": "page",
-                "location_reference": f"Page {page_num}",
-                "title": f"Page {page_num}",
-                "text": desc,
-                "page_type": page_type,
-                "is_semantic_content": is_semantic,
-                "image_count": len(images),
-                "image_dimensions": image_details,
-                "parameters": {
+                page_chunks.append({
+                    "page": page_num,
+                    "location_type": "page",
+                    "location_reference": f"Page {page_num}",
+                    "title": f"Page {page_num}",
+                    "text": desc,
                     "page_type": page_type,
                     "is_semantic_content": is_semantic,
                     "image_count": len(images),
                     "image_dimensions": image_details,
-                },
-            })
-
-        doc.close()
+                    "parameters": {
+                        "page_type": page_type,
+                        "is_semantic_content": is_semantic,
+                        "image_count": len(images),
+                        "image_dimensions": image_details,
+                    },
+                })
+        finally:
+            doc.close()
         full_text = "\n\n".join(full_text_parts)
         return full_text, pages_count, page_chunks
 
@@ -208,19 +213,34 @@ class DocumentParser:
         """
 
         zf = zipfile.ZipFile(source)
-        for info in zf.infolist():
-            if info.is_dir():
-                continue
-            with zf.open(info) as member:
-                probe = member.read(_MAX_MEMBER_BYTES + 1)
-            if len(probe) > _MAX_MEMBER_BYTES:
-                zf.close()
+        try:
+            infos = [info for info in zf.infolist() if not info.is_dir()]
+            if len(infos) > _MAX_ARCHIVE_MEMBERS:
                 raise ValueError(
-                    f"XLSX member '{info.filename}' exceeds the "
-                    f"{_MAX_MEMBER_BYTES}-byte per-member limit; refusing "
-                    "possible decompression bomb."
+                    f"XLSX archive has {len(infos)} members, exceeding the "
+                    f"{_MAX_ARCHIVE_MEMBERS}-member limit."
                 )
-        return zf
+            total_bytes = 0
+            for info in infos:
+                with zf.open(info) as member:
+                    probe = member.read(_MAX_MEMBER_BYTES + 1)
+                if len(probe) > _MAX_MEMBER_BYTES:
+                    raise ValueError(
+                        f"XLSX member '{info.filename}' exceeds the "
+                        f"{_MAX_MEMBER_BYTES}-byte per-member limit; refusing "
+                        "possible decompression bomb."
+                    )
+                total_bytes += len(probe)
+                if total_bytes > _MAX_TOTAL_DECOMPRESSED_BYTES:
+                    raise ValueError(
+                        f"XLSX total decompressed size exceeds the "
+                        f"{_MAX_TOTAL_DECOMPRESSED_BYTES}-byte archive limit; refusing "
+                        "possible decompression bomb."
+                    )
+            return zf
+        except Exception:
+            zf.close()
+            raise
 
     @staticmethod
     def parse_excel(file_bytes: bytes) -> Tuple[str, int, List[Dict[str, int]]]:
@@ -244,24 +264,26 @@ class DocumentParser:
 
     @staticmethod
     def _excel_from_workbook(wb) -> Tuple[str, int, List[Dict[str, int]]]:
-        sheet_texts = []
-        page_chunks = []
+        try:
+            sheet_texts = []
+            page_chunks = []
 
-        for page_num, sheet_name in enumerate(wb.sheetnames, start=1):
-            sheet = wb[sheet_name]
-            lines = [f"=== Sheet: {sheet_name} ==="]
-            for row in sheet.iter_rows(values_only=True):
-                non_empty = [str(val).strip() for val in row if val is not None and str(val).strip()]
-                if non_empty:
-                    lines.append(" | ".join(non_empty))
-            sheet_text = "\n".join(lines)
-            sheet_texts.append(sheet_text)
-            page_chunks.append({"page": page_num, "sheet": sheet_name, "text": sheet_text})
+            for page_num, sheet_name in enumerate(wb.sheetnames, start=1):
+                sheet = wb[sheet_name]
+                lines = [f"=== Sheet: {sheet_name} ==="]
+                for row in sheet.iter_rows(values_only=True):
+                    non_empty = [str(val).strip() for val in row if val is not None and str(val).strip()]
+                    if non_empty:
+                        lines.append(" | ".join(non_empty))
+                sheet_text = "\n".join(lines)
+                sheet_texts.append(sheet_text)
+                page_chunks.append({"page": page_num, "sheet": sheet_name, "text": sheet_text})
 
-        sheet_count = len(wb.sheetnames)
-        wb.close()
-        full_text = "\n\n".join(sheet_texts)
-        return full_text, sheet_count, page_chunks
+            sheet_count = len(wb.sheetnames)
+            full_text = "\n\n".join(sheet_texts)
+            return full_text, sheet_count, page_chunks
+        finally:
+            wb.close()
 
     @staticmethod
     def parse_docx(file_bytes: bytes) -> Tuple[str, int, List[Dict[str, Any]]]:
@@ -410,8 +432,14 @@ class DocumentParser:
         try:
             if True:
                 infolist = [info for info in z.infolist() if not info.is_dir()]
+                if len(infolist) > _MAX_ARCHIVE_MEMBERS:
+                    raise ValueError(
+                        f"ZIP archive has {len(infolist)} members, exceeding the "
+                        f"{_MAX_ARCHIVE_MEMBERS}-member limit."
+                    )
                 page_chunks: List[Dict[str, Any]] = []
                 full_text_parts: List[str] = []
+                total_decompressed_bytes = 0
 
                 # Supported text/code/data extensions
                 valid_exts = {".yaml", ".yml", ".json", ".md", ".txt", ".py"}
@@ -443,6 +471,13 @@ class DocumentParser:
                         raise ValueError(
                             f"ZIP member '{fn}' exceeds the {_MAX_MEMBER_BYTES}-byte "
                             "per-member limit; refusing possible decompression bomb."
+                        )
+                    total_decompressed_bytes += len(raw_data)
+                    if total_decompressed_bytes > _MAX_TOTAL_DECOMPRESSED_BYTES:
+                        raise ValueError(
+                            f"ZIP total decompressed size exceeds the "
+                            f"{_MAX_TOTAL_DECOMPRESSED_BYTES}-byte archive limit; "
+                            "refusing possible decompression bomb."
                         )
                     try:
                         text = raw_data.decode("utf-8")

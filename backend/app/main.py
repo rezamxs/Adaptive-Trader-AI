@@ -21,7 +21,7 @@ async def lifespan(app: FastAPI):
     # import) — importing backend.app.main no longer creates logs/app.log.
     from backend.app.core.logging import setup_logging
 
-    setup_logging()
+    setup_logging(log_level=settings.LOG_LEVEL)
     # Buglist item 36: without METRIC_SIGNING_KEY the evidence digests degrade
     # to plain SHA-256 (corruption detection only — a DB writer can re-sign a
     # forged payload). Never silent; the operator decides, the log records it.
@@ -115,13 +115,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS Configuration
+# CORS Configuration (explicit methods & headers required with allow_credentials=True)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-API-TOKEN"],
 )
 
 

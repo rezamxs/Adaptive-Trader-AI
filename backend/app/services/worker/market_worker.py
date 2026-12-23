@@ -3,16 +3,17 @@ Strictly Read-Only and Fail-Closed: Operates strictly in SIGNAL_ONLY mode and NE
 """
 import asyncio
 import json
+import os
 import uuid
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 import pandas as pd
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings, ExecutionMode
-from backend.app.core.logging import logger, log_security_event
+from backend.app.core.logging import logger
 from backend.app.db.session import SessionLocal
 from backend.app.db.base import utc_now_naive
 from backend.app.models.worker_cycle import WorkerCycleRecord
@@ -21,7 +22,6 @@ from backend.app.models.audit_log import AuditLog
 from backend.app.services.market_data.base import IMarketDataProvider, TimeFrame, Candle, Quote
 from backend.app.services.market_data.provider_manager import (
     acquire_shared_provider,
-    release_shared_provider,
     shared_provider_instance,
 )
 from backend.app.services.knowledge.manager import KnowledgeManager
@@ -848,12 +848,17 @@ def _archive_monthly_summary(
         from backend.app.models.order import DemoOrder
 
         model = DemoOrder
-    rows = (
+    query = (
         db.query(getattr(model, "id"), getattr(model, created_attr),
                  getattr(model, status_attr))
         .filter(getattr(model, created_attr) < cutoff)
-        .all()
     )
+    if table_name == "demo_orders":
+        # Keep archive selection aligned with prune_operational_records:
+        # unfinalized orders (PENDING / EXECUTION_UNKNOWN) are not pruned and
+        # must not be archived prematurely under a transient status.
+        query = query.filter(getattr(model, status_attr).notin_(_UNFINAL_ORDER_STATUSES))
+    rows = query.all()
     if not rows:
         return {}
     months: Dict[str, Dict[str, Any]] = {}
@@ -908,10 +913,19 @@ def _archive_monthly_summary(
                 "legacy_rows_without_ids": 0,
                 "generated_at": utc_now_naive().isoformat(),
             }
-        target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp_target = archive_root / f".{month}.{uuid.uuid4().hex[:8]}.tmp"
+        try:
+            tmp_target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp_target, target)
+        except Exception:
+            if tmp_target.exists():
+                try:
+                    tmp_target.unlink()
+                except OSError:
+                    pass
+            raise
     logger.info("Monthly archive written for %s: %s", table_name, ", ".join(sorted(months)))
     return {month: len(b["row_status"]) for month, b in months.items()}
-    return {month: bucket["count"] for month, bucket in months.items()}
 
 
 def prune_operational_records(

@@ -2,15 +2,14 @@
 import uuid
 import math
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Optional
 import pandas as pd
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
-from backend.app.core.config import settings, ExecutionMode
+from backend.app.core.config import settings
 from backend.app.core.logging import logger, log_security_event
 from backend.app.models.signal import TradeSignal
-from backend.app.models.audit_log import AuditLog
 from backend.app.services.market_data.base import IMarketDataProvider, TimeFrame
 from backend.app.services.knowledge.manager import KnowledgeManager
 from backend.app.services.ml.registry import ModelRegistry

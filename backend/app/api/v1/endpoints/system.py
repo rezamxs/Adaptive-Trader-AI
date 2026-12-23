@@ -1,7 +1,7 @@
 """System Status, Worker Telemetry, and Emergency Stop Endpoints."""
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -14,8 +14,13 @@ from backend.app.services.market_data.provider_manager import (
 )
 from backend.app.services.risk.circuit_breaker import EmergencyStopManager
 from backend.app.services.worker.market_worker import get_market_worker
+from backend.app.services.ml.training_scheduler import last_training_status
 from backend.app.models.audit_log import AuditLog
 from backend.app.models.worker_cycle import WorkerCycleRecord
+
+
+def _get_last_training_status() -> Dict[str, Any]:
+    return last_training_status
 
 router = APIRouter()
 
@@ -57,8 +62,9 @@ def get_system_status(db: Session = Depends(get_db), _token: str = Depends(requi
     else:
         acquired_here = acquire_shared_provider()
         active_provider = acquired_here
-        active_provider.connect()
     try:
+        if acquired_here is not None:
+            active_provider.connect()
         is_mt5_connected = active_provider.is_connected()
         account_info = active_provider.get_account_info() if is_mt5_connected else None
     finally:
@@ -96,6 +102,14 @@ def get_system_status(db: Session = Depends(get_db), _token: str = Depends(requi
             "equity": account_info.equity if account_info else 0.0,
             "login_masked": account_info.login_masked if account_info else "N/A",
         },
+        "risk_limits": {
+            "default_risk_per_trade_percent": settings.DEFAULT_RISK_PER_TRADE_PERCENT,
+            "max_daily_loss_percent": settings.MAX_DAILY_LOSS_PERCENT,
+            "max_drawdown_percent": settings.MAX_DRAWDOWN_PERCENT,
+            "max_open_trades": settings.MAX_OPEN_TRADES,
+            "max_allowed_spread_points": settings.MAX_ALLOWED_SPREAD_POINTS,
+        },
+        "training_scheduler": dict(_get_last_training_status()),
         "server_time_utc": datetime.now(timezone.utc).isoformat(),
     }
 

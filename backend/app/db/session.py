@@ -5,7 +5,6 @@ from typing import Generator
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, Session
 from backend.app.core.config import settings
-from backend.app.core.logging import logger
 
 database_url = settings.DATABASE_URL
 

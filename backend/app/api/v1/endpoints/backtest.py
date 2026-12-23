@@ -26,14 +26,14 @@ router = APIRouter()
 
 
 class RunBacktestRequest(BaseModel):
-    symbol: str = "EURUSD"
+    symbol: str = Field(default="EURUSD", min_length=1, max_length=32)
     timeframe: TimeFrame = TimeFrame.M15
     strategy_name: str = Field(default="Approved Strategy Backtest", max_length=200)  # item 19
     bars_count: int = Field(default=300, ge=50, le=100000)
     spread_points: Optional[int] = Field(default=None, ge=0, le=100000)
     slippage_points: int = Field(default=3, ge=0, le=100000)
-    commission_per_lot: float = Field(default=7.0, ge=0.0, le=100000.0)
-    initial_balance: float = Field(default=10000.0, gt=0.0)
+    commission_per_lot: float = Field(default=7.0, ge=0.0, le=100000.0, allow_inf_nan=False)
+    initial_balance: float = Field(default=10000.0, gt=0.0, allow_inf_nan=False)
     # M8: when set, the run is a REAL walk-forward evaluation (chronological
     # out-of-sample folds by the same engine/costs) whose persisted run
     # carries the provenance block the model-promotion gate verifies.

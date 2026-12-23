@@ -10,7 +10,7 @@ from sqlalchemy import pool
 from alembic import context
 
 from backend.app.db.base import Base
-import backend.app.models  # load all models
+import backend.app.models  # noqa: F401 - load all models
 
 config = context.config
 
@@ -73,7 +73,6 @@ def run_migrations_online() -> None:
             # comparison trio + render_as_batch for the SQLite rebuild path.
             compare_type=True,
             compare_server_default=True,
-            compare_user_options=True,
             render_as_batch=True,
         )
 

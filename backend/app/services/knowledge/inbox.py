@@ -89,11 +89,9 @@ def _ingest_one(db, entry: Path) -> Dict:
     failed and moved to failed/ — it is reported honestly and stays available
     for a later manual retry instead of being silently archived as processed.
     """
-    from backend.app.services.knowledge.manager import KnowledgeManager as _KM
-
     result: Dict = {"file": entry.name, "ok": False}
     try:
-        doc, rules = _KM(db).ingest_document_path(
+        doc, rules = KnowledgeManager(db, auto_refresh_retriever=False).ingest_document_path(
             entry.name, entry, source_description="document inbox"
         )
         completed = doc.processing_status == "completed"

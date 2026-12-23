@@ -1,7 +1,7 @@
 """BacktestRun Model for storing verifiable backtest results and trade records."""
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from sqlalchemy import String, Integer, Float, DateTime, Text, JSON, ForeignKey
+from sqlalchemy import String, Integer, Float, DateTime, JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 from backend.app.db.base import Base, utc_now_naive
 

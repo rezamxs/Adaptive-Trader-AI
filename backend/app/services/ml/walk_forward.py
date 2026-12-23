@@ -34,14 +34,13 @@ numbers inside one payload alone prove nothing.
 import hashlib
 import math
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 
 from backend.app.core.logging import logger
 from backend.app.core.metrics_integrity import (
-    ml_walk_forward_digest,
     verify_ml_walk_forward_digest,
 )
 from backend.app.services.dataset.features import FeatureEngineer

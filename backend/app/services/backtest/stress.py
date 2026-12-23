@@ -1,5 +1,5 @@
 """Stress Testing module for Backtested Strategies under Adverse Market Conditions."""
-from typing import Any, Dict, List
+from typing import Any, Dict
 import pandas as pd
 from backend.app.services.backtest.engine import RealisticBacktestEngine
 

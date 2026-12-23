@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "adaptive-trader-ai"
-version = "0.1.0"
+version = "1.1.0"
 description = "Adaptive Algorithmic Trading System with ML, Strategy Analytics, and MetaTrader 5 Integration"
 authors = [{ name = "Adaptive Trader AI Engineering Team" }]
 readme = "README.md"

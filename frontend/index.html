@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="داشبورد پژوهشی و عملیاتی Adaptive Trader AI برای پایش بازار، مدیریت دانش معاملاتی، ارزیابی مدل‌های یادگیری ماشین و کنترل ریسک">
   <title>Adaptive Trader AI | سامانه معاملاتی تطبیقی</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,6 +45,8 @@
       border-bottom: 1px solid var(--border-color);
       padding: 1rem 2rem;
       display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
       justify-content: space-between;
       align-items: center;
       position: sticky;
@@ -53,8 +56,9 @@
 
     .brand {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 1rem;
+      gap: 0.75rem 1rem;
     }
 
     .brand h1 {
@@ -170,7 +174,7 @@
 
     .grid-2 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(450px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 450px), 1fr));
       gap: 1.5rem;
       margin-bottom: 2rem;
     }
@@ -273,6 +277,12 @@
       border-color: var(--primary);
     }
 
+    input:focus-visible, select:focus-visible, textarea:focus-visible,
+    .btn:focus-visible, .nav-tab:focus-visible, .btn-emergency:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
     .btn {
       padding: 0.75rem 1.5rem;
       border-radius: 0.5rem;
@@ -331,19 +341,19 @@
   </header>
 
   <!-- Navigation Tabs -->
-  <nav>
-    <button class="nav-tab active" data-action="switch-tab" data-tab="system">وضعیت سامانه</button>
-    <button class="nav-tab" data-action="switch-tab" data-tab="knowledge">اسناد و استراتژی</button>
-    <button class="nav-tab" data-action="switch-tab" data-tab="data-ml">داده و مدل هوش مصنوعی</button>
-    <button class="nav-tab" data-action="switch-tab" data-tab="backtest">بکتست واقع‌گرایانه</button>
-    <button class="nav-tab" data-action="switch-tab" data-tab="signals">سیگنال‌ها و دمو</button>
-    <button class="nav-tab" data-action="switch-tab" data-tab="settings">تنظیمات و رخدادها</button>
+  <nav role="tablist" aria-label="بخش‌های داشبورد">
+    <button class="nav-tab active" role="tab" aria-selected="true" aria-controls="tab-system" data-action="switch-tab" data-tab="system">وضعیت سامانه</button>
+    <button class="nav-tab" role="tab" aria-selected="false" aria-controls="tab-knowledge" data-action="switch-tab" data-tab="knowledge">اسناد و استراتژی</button>
+    <button class="nav-tab" role="tab" aria-selected="false" aria-controls="tab-data-ml" data-action="switch-tab" data-tab="data-ml">داده و مدل هوش مصنوعی</button>
+    <button class="nav-tab" role="tab" aria-selected="false" aria-controls="tab-backtest" data-action="switch-tab" data-tab="backtest">بکتست واقع‌گرایانه</button>
+    <button class="nav-tab" role="tab" aria-selected="false" aria-controls="tab-signals" data-action="switch-tab" data-tab="signals">سیگنال‌ها و دمو</button>
+    <button class="nav-tab" role="tab" aria-selected="false" aria-controls="tab-settings" data-action="switch-tab" data-tab="settings">تنظیمات و رخدادها</button>
   </nav>
 
   <!-- Main Content -->
   <main>
     <!-- TAB 1: System Status -->
-    <div id="tab-system" class="tab-content active">
+    <div id="tab-system" class="tab-content active" role="tabpanel">
       <div class="grid-4">
         <div class="card">
           <div class="card-title">وضعیت اتصال MT5</div>
@@ -403,18 +413,18 @@
     </div>
 
     <!-- TAB 2: Knowledge & Strategy -->
-    <div id="tab-knowledge" class="tab-content">
+    <div id="tab-knowledge" class="tab-content" role="tabpanel">
       <div class="grid-2">
         <div class="card">
-          <div class="card-title">بارگذاری سند جدید (PDF / TXT / CSV / XLSX)</div>
+          <div class="card-title">بارگذاری سند جدید (PDF / DOCX / ZIP / TXT / CSV / XLSX)</div>
           <div class="form-group" style="margin-top: 1rem;">
-            <label>انتخاب فایل استراتژی یا تجربیات معاملاتی:</label>
+            <label for="input-doc-file">انتخاب فایل استراتژی یا تجربیات معاملاتی:</label>
             <!-- Buglist item 44: the backend parses DOCX and ZIP too (DocumentParser) —
              the picker previously hid them from the operator. -->
 <input type="file" id="input-doc-file" accept=".pdf,.txt,.md,.csv,.xlsx,.docx,.zip">
           </div>
           <div class="form-group">
-            <label>توضیح کوتاه منبع:</label>
+            <label for="input-doc-desc">توضیح کوتاه منبع:</label>
             <input type="text" id="input-doc-desc" placeholder="مثال: جزوه پرایس اکشن یا قوانین حد ضرر">
           </div>
           <button class="btn btn-primary" data-action="upload-document">بارگذاری و استخراج قوانین</button>
@@ -454,20 +464,21 @@
     </div>
 
     <!-- TAB 3: Data & ML Model -->
-    <div id="tab-data-ml" class="tab-content">
+    <div id="tab-data-ml" class="tab-content" role="tabpanel">
       <div class="grid-2">
         <div class="card">
           <div class="card-title">آموزش مدل یادگیری ماشین جدید (Candidate)</div>
           <div class="form-group" style="margin-top: 1rem;">
-            <label>نماد معاملاتی:</label>
+            <label for="ml-symbol">نماد معاملاتی:</label>
             <select id="ml-symbol">
+              <option value="XAUUSD">XAUUSD</option>
               <option value="EURUSD">EURUSD</option>
               <option value="GBPUSD">GBPUSD</option>
               <option value="AUDUSD">AUDUSD</option>
             </select>
           </div>
           <div class="form-group">
-            <label>الگوریتم یادگیری:</label>
+            <label for="ml-algo">الگوریتم یادگیری:</label>
             <select id="ml-algo">
               <option value="logistic_regression">رگرسیون لجستیک (Logistic Regression - کالیبره و قابل‌تفسیر)</option>
               <option value="random_forest">جنگل تصادفی (Random Forest - غیرخطی)</option>
@@ -475,8 +486,8 @@
             </select>
           </div>
           <div class="form-group">
-            <label>تعداد کندل‌های آموزش (M15):</label>
-            <input type="number" id="ml-bars" value="300" min="100" max="1000">
+            <label for="ml-bars">تعداد کندل‌های آموزش (M15):</label>
+            <input type="number" id="ml-bars" value="300" min="100" max="100000">
           </div>
           <button class="btn btn-primary" data-action="train-model">شروع آموزش و ارزیابی زمانی</button>
         </div>
@@ -514,27 +525,28 @@
     </div>
 
     <!-- TAB 4: Backtest -->
-    <div id="tab-backtest" class="tab-content">
+    <div id="tab-backtest" class="tab-content" role="tabpanel">
       <div class="card" style="margin-bottom: 1.5rem;">
         <div class="card-title">اجرای بکتست واقع‌گرایانه با مدلسازی هزینه‌ها</div>
         <div style="display: flex; gap: 1rem; margin-top: 1rem; flex-wrap: wrap;">
           <div style="flex: 1; min-width: 150px;">
-            <label>نماد:</label>
+            <label for="bt-symbol">نماد:</label>
             <select id="bt-symbol">
+              <option value="XAUUSD">XAUUSD</option>
               <option value="EURUSD">EURUSD</option>
               <option value="GBPUSD">GBPUSD</option>
             </select>
           </div>
           <div style="flex: 1; min-width: 150px;">
-            <label>اسپرد فرضی (پوینت):</label>
+            <label for="bt-spread">اسپرد فرضی (پوینت):</label>
             <input type="number" id="bt-spread" value="15">
           </div>
           <div style="flex: 1; min-width: 150px;">
-            <label>لغزش قیمت (Slippage):</label>
+            <label for="bt-slip">لغزش قیمت (Slippage):</label>
             <input type="number" id="bt-slip" value="3">
           </div>
           <div style="flex: 1; min-width: 150px;">
-            <label>کمیسیون ($ به ازای لات):</label>
+            <label for="bt-comm">کمیسیون ($ به ازای لات):</label>
             <input type="number" id="bt-comm" value="7">
           </div>
           <div style="align-self: flex-end;">
@@ -584,16 +596,24 @@
     </div>
 
     <!-- TAB 5: Signals & Demo -->
-    <div id="tab-signals" class="tab-content">
+    <div id="tab-signals" class="tab-content" role="tabpanel">
       <div class="card" style="margin-bottom: 1.5rem;">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div style="display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: center;">
           <div>
             <div class="card-title">تولید دستی سیگنال لحظه‌ای (کندل آخر M15)</div>
             <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem;">
               بررسی قواعد تأییدشده و مدل هوش مصنوعی فعال بر روی آخرین کندل بسته شده.
             </p>
           </div>
-          <button class="btn btn-primary" data-action="generate-signal">ارزیابی و صدور سیگنال</button>
+          <div style="display: flex; gap: 0.75rem; align-items: center;">
+            <label for="sig-symbol" style="margin: 0;">نماد:</label>
+            <select id="sig-symbol" style="width: auto; min-width: 120px;">
+              <option value="XAUUSD">XAUUSD</option>
+              <option value="EURUSD">EURUSD</option>
+              <option value="GBPUSD">GBPUSD</option>
+            </select>
+            <button class="btn btn-primary" data-action="generate-signal">ارزیابی و صدور سیگنال</button>
+          </div>
         </div>
       </div>
 
@@ -623,14 +643,14 @@
     </div>
 
     <!-- TAB 6: Settings & Logs -->
-    <div id="tab-settings" class="tab-content">
+    <div id="tab-settings" class="tab-content" role="tabpanel">
       <div class="card" style="margin-bottom: 1.5rem;">
         <div class="card-title">محدودیت‌های ریسک سیستم (Fail-Closed)</div>
         <p style="margin-top: 0.5rem; line-height: 1.8; color: var(--text-muted);">
-          • ریسک مجاز در هر معامله: <strong>۱.۰٪</strong> سرمایه کل<br>
-          • سقف مجاز دراودان روزانه: <strong>۳.۰٪</strong> (در صورت نقض، کلید توقف اضطراری فوراً فعال می‌شود)<br>
-          • سقف معاملات همزمان باز: <strong>۳ معامله</strong><br>
-          • حداکثر اسپرد مجاز: <strong>۳۵ پوینت</strong>
+          • ریسک مجاز در هر معامله: <strong id="cfg-risk-per-trade">1.0%</strong> سرمایه کل<br>
+          • سقف مجاز دراودان روزانه: <strong id="cfg-daily-loss">5.0%</strong> (در صورت نقض، کلید توقف اضطراری فوراً فعال می‌شود)<br>
+          • سقف معاملات همزمان باز: <strong id="cfg-max-trades">3</strong> معامله<br>
+          • حداکثر اسپرد مجاز: <strong id="cfg-max-spread">35</strong> پوینت
         </p>
       </div>
 
@@ -659,7 +679,7 @@
 
   <!-- Footer -->
   <footer>
-    Adaptive Trader AI &copy; 2026 | معماری ایمن و ضد نشت اطلاعات | نسخه 1.0.0
+    Adaptive Trader AI &copy; 2026 | معماری ایمن و ضد نشت اطلاعات | نسخه 1.1.0
   </footer>
 
   <script src="/static/app.js" defer></script>

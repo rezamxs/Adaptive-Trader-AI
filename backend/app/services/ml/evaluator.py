@@ -1,5 +1,5 @@
 """Model Evaluation and Probability Calibration Metrics."""
-from typing import Any, Dict, List
+from typing import Dict, List
 import numpy as np
 from sklearn.metrics import (
     accuracy_score,
@@ -66,7 +66,10 @@ class ModelEvaluator:
         bin_records = []
 
         for i in range(n_bins):
-            mask = (y_prob_pos >= bins[i]) & (y_prob_pos < bins[i + 1])
+            if i == n_bins - 1:
+                mask = (y_prob_pos >= bins[i]) & (y_prob_pos <= bins[i + 1])
+            else:
+                mask = (y_prob_pos >= bins[i]) & (y_prob_pos < bins[i + 1])
             if np.any(mask):
                 avg_pred = float(np.mean(y_prob_pos[mask]))
                 true_freq = float(np.mean(y_true[mask]))

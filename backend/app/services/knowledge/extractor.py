@@ -2,7 +2,6 @@
 Strictly separates objective algorithmic conditions from subjective trader terms.
 """
 import re
-import uuid
 from typing import Any, Dict, List, Optional
 from backend.app.schemas.rule_schema import RuleCategory, TradingRuleCreate
 

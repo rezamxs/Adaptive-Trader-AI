@@ -1,5 +1,4 @@
 """Markdown Backtest Report Generator."""
-from pathlib import Path
 from typing import Any, Dict
 from backend.app.core.config import settings
 

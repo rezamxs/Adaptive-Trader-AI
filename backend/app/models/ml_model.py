@@ -1,7 +1,7 @@
 """MLModelRecord Model for tracking model experiments, versioning, and promotions."""
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from sqlalchemy import String, Integer, Float, DateTime, Text, JSON
+from sqlalchemy import String, Integer, Float, DateTime, Text, JSON, Index, text
 from sqlalchemy.orm import Mapped, mapped_column
 from backend.app.db.base import Base, utc_now_naive
 
@@ -54,3 +54,14 @@ class MLModelRecord(Base):
     
     trained_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive, onupdate=utc_now_naive, nullable=False)
+
+    # DB-enforced single active model invariant (prevents concurrent promote races).
+    __table_args__ = (
+        Index(
+            "ux_ml_models_single_active",
+            "status",
+            unique=True,
+            sqlite_where=text("status = 'active'"),
+            postgresql_where=text("status = 'active'"),
+        ),
+    )

@@ -2,7 +2,6 @@
 import math
 from decimal import Decimal
 from typing import Tuple
-from backend.app.core.logging import logger
 from backend.app.services.market_data.base import SymbolInfo
 
 
@@ -65,10 +64,20 @@ class PositionSizer:
         raw_lots = target_risk_amount / risk_per_full_lot
 
         # Round DOWN: nearest-step rounding may exceed the desired risk target.
-        step = float(symbol_info.volume_step or 0.01)
-        min_lot = float(symbol_info.volume_min or 0.01)
-        max_lot = float(symbol_info.volume_max or 100.0)
-        if step <= 0 or min_lot <= 0 or max_lot < min_lot:
+        # Fail closed on missing, non-finite, or non-positive broker volume limits
+        # rather than substituting silent defaults.
+        try:
+            step = float(symbol_info.volume_step)
+            min_lot = float(symbol_info.volume_min)
+            max_lot = float(symbol_info.volume_max)
+        except (TypeError, ValueError, OverflowError):
+            return False, 0.0, "Broker volume limits are invalid."
+        if (
+            not all(math.isfinite(value) for value in (step, min_lot, max_lot))
+            or step <= 0
+            or min_lot <= 0
+            or max_lot < min_lot
+        ):
             return False, 0.0, "Broker volume limits are invalid."
 
         step_precision = max(0, -Decimal(str(step)).normalize().as_tuple().exponent)

@@ -19,9 +19,12 @@ class ExecutionMode(str, Enum):
     DEMO_TRADING = "DEMO_TRADING"
 
 
+_REPO_ROOT: Path = Path(__file__).resolve().parent.parent.parent.parent
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(_REPO_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore"
@@ -141,6 +144,7 @@ class Settings(BaseSettings):
     WORKER_RETRY_BACKOFF_BASE: float = 2.0
     WORKER_MAX_RETRY_DELAY_SECONDS: float = 60.0
     WORKER_STALE_TICK_SECONDS: int = 120
+    WORKER_CYCLE_HEARTBEAT_TIMEOUT_SECONDS: float = 120.0
 
     # Retention windows (days) for the operationally-growing tables, applied
     # once at startup via prune_operational_records. OWNER DECISION
@@ -221,6 +225,24 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"MT5_SERVER_TIME_OFFSET_HOURS={v} is implausible; the offset "
                 "must be a finite value with |offset| <= 12h."
+            )
+        return v
+
+    @field_validator("TRAINING_SCHEDULE_HOUR_UTC")
+    @classmethod
+    def validate_training_schedule_hour(cls, v: int) -> int:
+        if not (0 <= v <= 23):
+            raise ValueError(
+                f"TRAINING_SCHEDULE_HOUR_UTC={v} must be between 0 and 23."
+            )
+        return v
+
+    @field_validator("WORKER_CYCLE_HEARTBEAT_TIMEOUT_SECONDS")
+    @classmethod
+    def validate_worker_heartbeat_timeout(cls, v: float) -> float:
+        if not math.isfinite(v) or v < 0:
+            raise ValueError(
+                f"WORKER_CYCLE_HEARTBEAT_TIMEOUT_SECONDS={v} must be finite and non-negative."
             )
         return v
 
