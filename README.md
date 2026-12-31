@@ -100,11 +100,29 @@ python -m backend.app.main
 - وضعیت سلامت و تفکیک Readiness: `http://127.0.0.1:8000/health`
 - مستندات OpenAPI: `http://127.0.0.1:8000/docs`
 
+نمونهٔ بررسی وضعیت سرویس پس از اجرا:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+برای فراخوانی endpointهای تغییردهندهٔ وضعیت (مانند اجرای بکتست یا آموزش مدل)، هدر `X-API-TOKEN` را با مقدار `API_TOKEN` تنظیم‌شده در `.env` ارسال کنید.
+
 اجرای تست‌های Backend:
 
 ```powershell
 python -m pytest backend/tests -q
 ```
+
+---
+
+## نمایی از داشبورد
+
+تصاویر اجرای واقعی داشبورد فارسی و نتایج بکتست در مسیر `docs/screenshots/` قرار می‌گیرند (مثلاً `docs/screenshots/dashboard-overview.png` و `docs/screenshots/backtest-results.png`).
+
+<!-- پس از افزودن اسکرین‌شات‌های واقعی در docs/screenshots/ خط زیر را فعال کنید:
+![داشبورد پژوهشی Adaptive Trader AI](docs/screenshots/dashboard-overview.png)
+-->
 
 ---
 
@@ -124,6 +142,21 @@ python -m pytest backend/tests -q
 - [گزارش تست‌ها](docs/testing.md)
 - [مشخصات استراتژی‌ها](docs/strategy/strategy_spec.md) و [رجیستری قواعد](docs/strategy/rule_registry.json)
 - [حافظه مرجع پروژه](docs/PROJECT_MEMORY.md)
+
+---
+
+## مشارکت در توسعه
+
+ارسال گزارش باگ و Pull Request با رعایت مرزهای ایمنی پروژه (`EXECUTION_MODE=SIGNAL_ONLY` و عدم تأیید خودکار قواعد) آزاد است. راهنمای کامل در [CONTRIBUTING.md](CONTRIBUTING.md) آمده است.
+
+---
+
+## منابع و مجوزهای شخص ثالث
+
+فهرست کتابخانه‌ها و دارایی‌های شخص ثالث در [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) قرار دارد. دو نکتهٔ مهم:
+
+- داشبورد از فونت [Vazirmatn](https://github.com/rastikerdar/vazirmatn) (مجوز SIL OFL 1.1) از طریق Google Fonts استفاده می‌کند.
+- بستهٔ `pymupdf` (و افزونهٔ اختیاری `pymupdf4llm`) تحت مجوز **GNU AGPL-3.0** (یا لایسنس تجاری Artifex) است؛ پیش از استقرار شبکه‌ای یا تجاری شرایط آن را بررسی کنید.
 
 ---
 
